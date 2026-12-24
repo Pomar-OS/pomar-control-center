@@ -4,17 +4,29 @@
 
 The two-switch panel in the menu bar: Wi-Fi, Bluetooth, Do Not Disturb, Dark Mode, display, keyboard, sound and Now Playing.
 
-Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the Mac way of working to any computer running Ubuntu 24.04, especially old Macs. Development happens in `pomar-os`; this repository is a copy synced on every release, for anyone who wants to study or reuse just this program. The interface is in Brazilian Portuguese.
+Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the Mac way of working to any computer running Ubuntu 24.04, especially old Macs. Development happens in `pomar-os`; this repository is a copy synced on every release, for anyone who wants to study or reuse just this program. The interface is in Brazilian Portuguese (in Pomar OS this app is called **Central de Controle**).
 
 ![Control Center](https://raw.githubusercontent.com/Pomar-OS/pomar-os/main/docs/imagens/central-de-controle.webp)
 
+## What it does
+
+- Wi-Fi with the network list and a password prompt for new networks; Bluetooth with paired devices; Airplane Mode
+- Do Not Disturb and Keep Awake; Dark Mode switches everything together (menu bar, windows, Dock, wallpaper)
+- Display and keyboard brightness, volume (click the speaker to mute)
+- Now Playing: controls any player (MPRIS)
+- Opens in about 0.4 s because it stays resident; the symbols are drawn by the app itself
+
 ## Use
 
-Install the whole of Pomar OS: see the [install guide](https://github.com/Pomar-OS/pomar-os/blob/main/docs/INSTALL.en.md). Dependencies for each app are listed in step `75-macos.sh` of pomar-os.
+The easiest way is to install the whole of Pomar OS: see the [install guide](https://github.com/Pomar-OS/pomar-os/blob/main/docs/INSTALL.en.md).
+
+To study or run just this program on Ubuntu 24.04 with KDE Plasma 5, the code is in `src/` (with `src/comum/`, the library shared by the apps). Dependencies for each app are listed in step `75-macos.sh` of pomar-os.
+
+The names shown on screen come from the brand package (`src/comum/marca.py`).
 
 ## Tests
 
-`teste_*.py` files run headless (`QT_QPA_PLATFORM=offscreen`) with fake data and services.
+The `teste_*.py` files run headless (`QT_QPA_PLATFORM=offscreen`) with fake data and services.
 
 ## License and authors
 
