@@ -4,7 +4,8 @@
 Módulos:
 - Wi-Fi, Bluetooth e Modo Avião. Clicar no nome abre a lista de redes ou de dispositivos.
 - Não Perturbe, Modo Escuro e Manter Acordado.
-- Tela (brilho), Teclado (luz das teclas) e Som (volume; clicar no alto-falante silencia).
+- Tela (brilho, e o botão do Night Shift se o macbook-night-shift existir), Teclado (luz das teclas) e Som
+  (volume; clicar no alto-falante silencia).
 - Em Reprodução (MPRIS: qualquer player, inclusive o YouTube no Chrome).
 - Atalhos para Captura de Tela, Calculadora e Ajustes do Sistema.
 Fica residente (oculto) para abrir na hora: macbook-central --residente; macbook-central alterna o painel.
@@ -132,6 +133,16 @@ class Sistema:
     def set_acordado(self, v):
         self._segurar('macbook-acordado', v, '--power', '--screenSaver')
 
+    # Palco (Stage Manager): arquivos/palco, macbook-palco; sem ele o módulo não aparece
+    def palco(self):
+        if not shutil.which('macbook-palco'):
+            return None
+        _, r = _sai(['macbook-palco', 'estado'])
+        return 'ligado=sim' in r
+
+    def set_palco(self, v):
+        QProcess.startDetached('macbook-palco', ['ligar' if v else 'desligar'])
+
     def escuro(self):
         try:
             with open(os.path.expanduser('~/.config/macbook-aparencia')) as f:
@@ -141,6 +152,19 @@ class Sistema:
 
     def set_escuro(self, v):
         QProcess.startDetached('macbook-aparencia', ['escuro' if v else 'claro'])
+
+    # Night Shift (macbook-night-shift, pacote ajustes/): None se não houver
+    def night_shift(self):
+        if not shutil.which('macbook-night-shift'):
+            return None
+        c, r = _sai(['macbook-night-shift', 'estado'])
+        for l in r.splitlines():
+            if l.startswith('ligado='):
+                return l.strip() == 'ligado=true'
+        return None
+
+    def set_night_shift(self, v):
+        _sai(['macbook-night-shift', 'ativar', 'sim' if v else 'nao'], t=8)
 
     # brilho (PowerDevil)
     def _pd(self, acao, metodo, *args):
@@ -232,7 +256,18 @@ def tema_escuro():
         return QApplication.palette().color(QPalette.Window).lightness() < 128
 
 
+try:                                     # Aparência ▸ Reduzir transparência (arquivos/estilo)
+    import pomar_estilo
+except ImportError:
+    pomar_estilo = None
+
+
 def cores():
+    c = _cores_tema()
+    return pomar_estilo.opacas(c) if pomar_estilo else c
+
+
+def _cores_tema():
     if tema_escuro():
         return {'fundo': QColor(36, 36, 38, 215), 'modulo': QColor(255, 255, 255, 26), 'texto': QColor(255, 255, 255),
                 'sub': QColor(255, 255, 255, 150), 'circulo': QColor(255, 255, 255, 40),
@@ -312,6 +347,11 @@ def simbolo(nome, cor, tam):
         cheio()
         cam = QPainterPath(); cam.moveTo(12, 3.5); cam.arcTo(QRectF(3.5, 3.5, 17, 17), 90, 180); cam.closeSubpath()
         p.drawPath(cam)
+    elif nome == 'palco':                 # Stage Manager: o palco e três miniaturas à esquerda
+        p.drawRoundedRect(QRectF(8.5, 5, 12.5, 14), 2.2, 2.2)
+        cheio()
+        for y in (5, 10.5, 16):
+            p.drawRoundedRect(QRectF(3, y, 3.6, 3), 0.8, 0.8)
     elif nome == 'cafe':
         p.drawRoundedRect(QRectF(4, 9, 12, 10), 2.5, 2.5)
         p.drawArc(QRectF(13.5, 10.5, 6, 6), -90 * 16, 180 * 16)
@@ -326,6 +366,18 @@ def simbolo(nome, cor, tam):
             a = i * math.pi / 4
             p.drawLine(QPointF(12 + 7 * math.cos(a), 12 + 7 * math.sin(a)),
                        QPointF(12 + 9.5 * math.cos(a), 12 + 9.5 * math.sin(a)))
+    elif nome == 'nightshift':      # sol com a metade cheia, como o símbolo do Night Shift
+        import math
+        p.setPen(QPen(cor, 1.8))
+        p.drawEllipse(QPointF(12, 12), 4.6, 4.6)
+        cheio()
+        cam = QPainterPath(); cam.moveTo(12, 7.4); cam.arcTo(QRectF(7.4, 7.4, 9.2, 9.2), 90, 180); cam.closeSubpath()
+        p.drawPath(cam)
+        p.setPen(lapis)
+        for i in range(8):
+            a = i * math.pi / 4
+            p.drawLine(QPointF(12 + 7.4 * math.cos(a), 12 + 7.4 * math.sin(a)),
+                       QPointF(12 + 9.6 * math.cos(a), 12 + 9.6 * math.sin(a)))
     elif nome == 'teclado':
         p.setPen(QPen(cor, 1.6))
         p.drawRoundedRect(QRectF(2.5, 7, 19, 12), 2.5, 2.5)
@@ -675,9 +727,31 @@ class Central(QWidget):
         dir_.addLayout(qd)
         l1.addLayout(dir_, 1)
         v.addLayout(l1)
+        # Palco (Stage Manager), um módulo pequeno como no Mac
+        try:
+            import marca
+            nome_palco = marca.nome('stagemanager', 'Palco')
+        except ImportError:
+            nome_palco = 'Palco'
+        self.mod_palco = Modulo()
+        ph = QHBoxLayout(self.mod_palco)
+        ph.setContentsMargins(10, 6, 8, 6)
+        self.palco = Interruptor('palco', nome_palco, 'palco')
+        self.palco.alternado.connect(lambda v: self._fazer(getattr(self.sis, 'set_palco', lambda _: None), v))
+        ph.addWidget(self.palco)
+        l2 = QHBoxLayout()
+        l2.setSpacing(8)
+        l2.addWidget(self.mod_palco, 1)
+        l2.addStretch(1)
+        v.addLayout(l2)
         # Tela, Teclado, Som
         self.tela, self.mod_tela = self._deslizante('Tela', 'sol')
         self.tela.mudou.connect(lambda _: self.atraso_brilho.start())
+        self.ns = Interruptor('ns', '', 'nightshift', 22)      # Night Shift, à direita do título "Tela"
+        self.ns.setFixedWidth(26)
+        self.ns.setToolTip('Night Shift')
+        self.ns.alternado.connect(lambda v: self._fazer(getattr(self.sis, 'set_night_shift', lambda _: None), v))
+        self.mod_tela.cabecalho.addWidget(self.ns)
         self.tecl, self.mod_tecl = self._deslizante('Teclado', 'teclado')
         self.tecl.mudou.connect(lambda _: self.atraso_teclado.start())
         self.som, self.mod_som = self._deslizante('Som', 'som')
@@ -716,7 +790,7 @@ class Central(QWidget):
         l3.setSpacing(8)
         self.atalhos = {}
         for k, nome, cmd in (('captura', 'Captura de Tela', ['macbook-captura', '--barra']),
-                             ('calc', 'Calculadora', ['kcalc']),
+                             ('calc', 'Calculadora', ['macbook-calculadora']),
                              ('ajustes', 'Ajustes do Sistema', ['systemsettings'])):
             m = Modulo()
             m.clicavel = True
@@ -773,7 +847,11 @@ class Central(QWidget):
         v = QVBoxLayout(m)
         v.setContentsMargins(12, 8, 12, 10)
         v.setSpacing(6)
-        v.addWidget(Rotulo(nome, 12, True))
+        cab = QHBoxLayout()
+        cab.setContentsMargins(0, 0, 0, 0)
+        cab.addWidget(Rotulo(nome, 12, True), 1)
+        v.addLayout(cab)
+        m.cabecalho = cab
         b = Barra(ic)
         v.addWidget(b)
         return b, m
@@ -794,8 +872,16 @@ class Central(QWidget):
         self.np.sub = 'Ligado' if self.np.ligado else ''
         self.escuro.ligado = s.escuro()
         self.acordado.ligado = s.acordado()
+        pl = getattr(s, 'palco', lambda: None)()
+        self.mod_palco.setVisible(pl is not None)
+        self.palco.ligado = bool(pl)
+        self.palco.sub = 'Ligado' if pl else ''
         b = s.brilho()
-        self.mod_tela.setVisible(b is not None)
+        ns = getattr(s, 'night_shift', lambda: None)()
+        self.ns.setVisible(ns is not None)
+        self.ns.ligado = bool(ns)
+        self.tela.setVisible(b is not None)
+        self.mod_tela.setVisible(b is not None or ns is not None)
         self.tela.definir(b)
         t = s.teclado()
         self.mod_tecl.setVisible(t is not None)
