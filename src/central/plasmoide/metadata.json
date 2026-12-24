@@ -1,0 +1,20 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Projeto MacBook A1286"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Ícone da Central de Controle na barra superior",
+        "Icon": "preferences-system",
+        "Id": "br.projeto.central",
+        "License": "GPL-2.0+",
+        "Name": "Central de Controle",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-API-Minimum-Version": "2.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

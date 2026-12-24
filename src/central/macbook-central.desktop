@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Central de Controle
+Comment=Wi-Fi, Bluetooth, Não Perturbe, brilho, som e o que está tocando
+Exec=macbook-central
+Icon=preferences-system
+Categories=Settings;
+NoDisplay=true
+StartupWMClass=macbook-central
