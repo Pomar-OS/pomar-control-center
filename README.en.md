@@ -2,7 +2,7 @@
 
 # Pomar Control Center
 
-The two-switch panel in the menu bar: Wi-Fi, Bluetooth, Do Not Disturb, Dark Mode, display, keyboard, sound and Now Playing.
+The two-switch panel in the menu bar, like macOS Tahoe: an editable grid of controls, Wi-Fi, Bluetooth, Focus, Display, Sound and Now Playing.
 
 Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the Mac way of working to any computer running Ubuntu 24.04, especially old Macs. Development happens in `pomar-os`; this repository is a copy synced on every release, for anyone who wants to study or reuse just this program. The interface is in Brazilian Portuguese (in Pomar OS this app is called **Central de Controle**).
 
@@ -10,11 +10,13 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 
 ## What it does
 
-- Wi-Fi with the network list and a password prompt for new networks; Bluetooth with paired devices; Airplane Mode
-- Do Not Disturb and Keep Awake; Dark Mode switches everything together (menu bar, windows, Dock, wallpaper)
-- Display and keyboard brightness, volume (click the speaker to mute)
+- A grid of controls like macOS Tahoe, in small, medium, large and wide sizes
+- “Edit Controls”: add, remove, resize and drag to reorder; your layout is kept
+- Click the circle to toggle; click the name for details: networks, Bluetooth devices, Focus modes with a duration, Display (brightness, Dark Mode, Night Shift), Sound (volume and output), Now Playing, Accessibility and Battery
+- Sound: outputs with the same names as in Settings ▸ Sound
+- Privacy indicators: a green dot while the camera is in use and an orange one for the microphone, naming the app
 - Now Playing: controls any player (MPRIS)
-- Opens in about 0.4 s because it stays resident; the symbols are drawn by the app itself
+- Opens instantly because it stays resident; the symbols are drawn by the app itself
 
 ## Use
 

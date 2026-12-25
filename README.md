@@ -2,7 +2,7 @@
 
 # Pomar Central de Controle
 
-O painel dos dois interruptores na barra: Wi-Fi, Bluetooth, Não Perturbe, Modo Escuro, tela, teclado, som e o que está tocando.
+O painel dos dois interruptores na barra, como no macOS Tahoe: grade de controles que você edita, Wi-Fi, Bluetooth, Foco, Tela, Som e o que está tocando.
 
 Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jeito do Mac a qualquer computador com Ubuntu 24.04, principalmente aos Macs antigos. O desenvolvimento acontece no `pomar-os`; este repositório é uma cópia sincronizada a cada versão, para quem quer estudar ou reaproveitar só este programa.
 
@@ -10,11 +10,13 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 
 ## O que faz
 
-- Wi-Fi com a lista de redes e senha de rede nova; Bluetooth com os aparelhos pareados; Modo Avião
-- Não Perturbe e Manter Acordado; Modo Escuro troca tudo junto (barra, janelas, Dock, fundo)
-- Brilho da tela e do teclado, volume (clicar no alto-falante silencia)
+- Grade de controles como no macOS Tahoe, em tamanhos pequeno, médio, grande e largo
+- “Editar Controles”: acrescentar, tirar, mudar o tamanho e arrastar para reordenar; a escolha fica
+- Clicar no círculo liga e desliga; clicar no nome abre os detalhes: redes, aparelhos Bluetooth, modos de Foco com duração, Tela (brilho, Modo Escuro, Night Shift), Som (volume e saída), Em Reprodução, Acessibilidade e Bateria
+- Som: as saídas com os mesmos nomes dos Ajustes ▸ Som
+- Indicadores de privacidade: ponto verde quando a câmera está em uso e laranja para o microfone, com o nome do app
 - Em Reprodução: controla qualquer player (MPRIS)
-- Abre em cerca de 0,4 s: fica residente; símbolos desenhados no próprio app
+- Abre na hora: fica residente; símbolos desenhados no próprio app
 
 ## Usar
 

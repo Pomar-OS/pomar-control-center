@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Testes da Central de Controle, sem tela e sem mexer na máquina (sistema falso).
+"""Testes da Central de Controle, sem tela e sem mexer na máquina (sistema falso, configuração temporária).
 Uso: python3 teste_central.py [caminho/do/central]     SO=trecho filtra os casos."""
+import json
 import os
 import sys
+import tempfile
 import time
 import traceback
 from importlib.machinery import SourceFileLoader
@@ -11,6 +13,10 @@ from pathlib import Path
 
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 os.environ['MACBOOK_CENTRAL_FIXA'] = '1'      # sem tela não há foco: não esconder ao "perder o foco"
+os.environ['POMAR_SOM_MUDO'] = '1'
+os.environ['MACBOOK_CENTRAL_SINCRONO'] = '1'     # reler o estado na hora (no app, numa linha à parte)
+TMP = tempfile.mkdtemp(prefix='teste-central-')
+os.environ['MACBOOK_CENTRAL_CONFIG'] = os.path.join(TMP, 'central.json')
 CEN = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name('central.py'))
 casos = []
 
@@ -30,14 +36,22 @@ class Falso:
         self.ac = False
         self.br = 70
         self.tk = 0
+        self.ns = False
+        self.pl = False
         self.vol = [40, False]
+        self.bat = None
+        self.priv = {'camera': [], 'microfone': []}
+        self.ext = []
         self.midia = {'id': 'org.mpris.MediaPlayer2.chrome', 'app': 'Google Chrome', 'titulo': 'Música boa',
-                      'artista': 'Banda', 'capa': '', 'tocando': True}
+                      'artista': 'Banda', 'capa': '', 'tocando': True, 'duracao': 200_000_000, 'posicao': 50_000_000,
+                      'faixa': '/t/1'}
         self.lista = [{'ssid': 'Casa', 'sinal': 80, 'segura': True, 'ativa': True},
                       {'ssid': 'Vizinho', 'sinal': 60, 'segura': True, 'ativa': False},
                       {'ssid': 'Café', 'sinal': 40, 'segura': False, 'ativa': False}]
         self.guardadas = {'Casa'}
         self.disp = [{'mac': 'AA', 'nome': 'Fone', 'conectado': False}]
+        self.sinks = [{'id': '33', 'nome': 'Alto-falantes Internos', 'padrao': True},
+                      {'id': '70', 'nome': 'Fone USB', 'padrao': False}]
 
     def wifi(self): return tuple(self.w)
     def set_wifi(self, v): self.log.append(('wifi', v)); self.w = [v, 'Casa' if v else '']
@@ -49,11 +63,15 @@ class Falso:
     def bt_dispositivos(self): return self.disp
     def bt_conectar(self, mac, v): self.log.append(('btcon', mac, v)); self.disp[0]['conectado'] = v
     def nao_perturbe(self): return self.np
-    def set_nao_perturbe(self, v): self.log.append(('np', v)); self.np = v
+    def set_nao_perturbe(self, v, segundos=None): self.log.append(('np', v) + ((segundos,) if segundos else ())); self.np = v
     def acordado(self): return self.ac
     def set_acordado(self, v): self.log.append(('acordado', v)); self.ac = v
+    def palco(self): return self.pl
+    def set_palco(self, v): self.log.append(('palco', v)); self.pl = v
     def escuro(self): return self.esc
     def set_escuro(self, v): self.log.append(('escuro', v)); self.esc = v
+    def night_shift(self): return self.ns
+    def set_night_shift(self, v): self.log.append(('ns', v)); self.ns = v
     def brilho(self): return self.br
     def set_brilho(self, v): self.log.append(('brilho', v)); self.br = v
     def teclado(self): return self.tk
@@ -61,8 +79,28 @@ class Falso:
     def volume(self): return tuple(self.vol)
     def set_volume(self, v): self.log.append(('volume', v)); self.vol = [v, False]
     def set_mudo(self, v): self.log.append(('mudo', v)); self.vol[1] = v
+    def saidas(self): return self.sinks
+    def set_saida(self, i):
+        self.log.append(('saida', i))
+        for s in self.sinks:
+            s['padrao'] = s['id'] == i
+    def telas(self):
+        return [{'id': 'LVDS-1', 'interna': True, 'ativa': True, 'espelhada': False}] + self.ext
+    def espelhar(self, saida, v):
+        self.log.append(('espelhar', saida, v))
+        for t in self.ext:
+            t['espelhada'] = v
+    def bateria(self): return self.bat
+    def pouca_energia(self): return None
+    def gravando(self): return False
+    def transparencia_reduzida(self): return False
+    def set_transparencia_reduzida(self, v): self.log.append(('transp', v))
+    def cores_invertidas(self): return False
+    def set_cores_invertidas(self, v): self.log.append(('inverter', v))
+    def zoom(self, mais): self.log.append(('zoom', mais))
+    def privacidade(self): return self.priv
     def tocando(self): return self.midia
-    def controlar(self, p, m): self.log.append(('midia', p, m))
+    def controlar(self, p, m, *a): self.log.append(('midia', p, m) + a)
     def abrir(self, a): self.log.append(('abrir', a))
 
 
@@ -70,7 +108,7 @@ def main():
     from PyQt5.QtCore import QEvent, QPoint, QPointF, Qt
     from PyQt5.QtGui import QMouseEvent
     from PyQt5.QtTest import QTest
-    from PyQt5.QtWidgets import QApplication, QInputDialog
+    from PyQt5.QtWidgets import QApplication
     app = QApplication(sys.argv)
     spec = spec_from_file_location('central', CEN, loader=SourceFileLoader('central', str(CEN)))
     cen = module_from_spec(spec)
@@ -87,19 +125,24 @@ def main():
         return bool(cond())
 
     def ev(w, tipo, pos, b=Qt.LeftButton):
-        botoes = Qt.LeftButton if tipo != QEvent.MouseButtonRelease else Qt.NoButton
+        botoes = b if tipo != QEvent.MouseButtonRelease else Qt.NoButton
         app.sendEvent(w, QMouseEvent(tipo, QPointF(pos), QPointF(w.mapToGlobal(pos)), b, botoes, Qt.NoModifier))
 
-    def clicar(w, pos=None):
+    def clicar(w, pos=None, b=Qt.LeftButton):
         pos = pos if pos is not None else w.rect().center()
-        ev(w, QEvent.MouseButtonPress, pos)
-        ev(w, QEvent.MouseButtonRelease, pos)
+        ev(w, QEvent.MouseButtonPress, pos, b)
+        ev(w, QEvent.MouseButtonRelease, pos, b)
 
     def circulo(i):
         return i.ret_circulo().center().toPoint()
 
-    def nova():
-        f = Falso()
+    def itens(c):
+        return [c.lista_l.itemAt(i).widget() for i in range(c.lista_l.count())]
+
+    def nova(f=None):
+        if os.path.exists(os.environ['MACBOOK_CENTRAL_CONFIG']):
+            os.remove(os.environ['MACBOOK_CENTRAL_CONFIG'])
+        f = f or Falso()
         c = cen.Central(f)
         c.mostrar()
         esperar(lambda: c.isVisible())
@@ -115,12 +158,32 @@ def main():
         c.esconder()
 
     @caso
+    def grade_na_ordem_do_macos():
+        c, f = nova()
+        pos, linhas = cen.encaixar(c._visiveis())
+        assert pos['conectividade'] == (0, 0, 2, 2) and pos['midia'] == (2, 0, 2, 2), pos
+        assert pos['foco'] == (0, 2, 2, 1) and pos['palco'] == (2, 2, 1, 1) and pos['espelhamento'] == (3, 2, 1, 1), pos
+        assert pos['tela'] == (0, 3, 4, 1) and pos['som'] == (0, 4, 4, 1) and pos['teclado'] == (0, 5, 4, 1), pos
+        b = c.blocos['palco']
+        assert b.width() == cen.CEL and b.height() == cen.CEL, b.geometry()
+        assert c.blocos['tela'].width() == cen.LARGURA - 2 * cen.MARGEM
+        c.esconder()
+
+    @caso
+    def encaixe_preenche_buracos():
+        pos, linhas = cen.encaixar([('a', 'p'), ('b', 'l'), ('c', 'm'), ('d', 'p'), ('e', 'g'), ('f', 'p')])
+        assert pos['a'] == (0, 0, 1, 1) and pos['b'] == (0, 1, 4, 1) and pos['c'] == (1, 0, 2, 1), pos
+        assert pos['d'] == (3, 0, 1, 1) and pos['e'] == (0, 2, 2, 2) and pos['f'] == (2, 2, 1, 1), pos
+        assert linhas == 4
+
+    @caso
     def mostra_o_estado_da_maquina():
         c, f = nova()
         assert c.wifi.ligado and c.wifi.sub == 'Casa', (c.wifi.ligado, c.wifi.sub)
-        assert c.bt.ligado and not c.aviao.ligado and not c.np.ligado
+        assert c.bt.ligado and not c.blocos['foco'].ligado
         assert c.tela.valor == 70 and c.som.valor == 40 and c.tecl.valor == 0
-        assert c.titulo.text() == 'Música boa' and c.artista.text() == 'Banda' and c.b_play.icone_nome == 'pausa'
+        m = c.blocos['midia']
+        assert m.titulo.text() == 'Música boa' and m.artista.text() == 'Banda' and m.b_play.icone_nome == 'pausa'
         c.esconder()
 
     @caso
@@ -128,22 +191,11 @@ def main():
         c, f = nova()
         clicar(c.wifi, circulo(c.wifi))
         clicar(c.bt, circulo(c.bt))
-        clicar(c.np, circulo(c.np))
-        clicar(c.escuro)
-        clicar(c.acordado)
-        assert f.log == [('wifi', False), ('bt', False), ('np', True), ('escuro', True), ('acordado', True)], f.log
-        assert esperar(lambda: c.aviao.ligado, 2), 'sem Wi-Fi e Bluetooth o Modo Avião deveria aparecer ligado'
-        c.esconder()
-
-    @caso
-    def modo_aviao_desliga_os_radios():
-        c, f = nova()
-        clicar(c.aviao, circulo(c.aviao))
-        assert ('wifi', False) in f.log and ('bt', False) in f.log, f.log
-        f.log.clear()
-        esperar(lambda: c.aviao.ligado, 2)
-        clicar(c.aviao, circulo(c.aviao))
-        assert ('wifi', True) in f.log and ('bt', True) in f.log, f.log
+        foco = c.blocos['foco']
+        clicar(foco, circulo(foco))
+        clicar(c.blocos['palco'])
+        assert f.log == [('wifi', False), ('bt', False), ('np', True), ('palco', True)], f.log
+        assert esperar(lambda: c.blocos['foco'].ligado and c.blocos['foco'].sub == 'Não Perturbe', 2)
         c.esconder()
 
     @caso
@@ -151,16 +203,24 @@ def main():
         c, f = nova()
         clicar(c.wifi, QPoint(c.wifi.width() - 10, c.wifi.height() // 2))     # no nome, não no círculo
         assert c.pagina == 'wifi' and c.detalhe.isVisible() and not c.principal.isVisible()
-        itens = [c.lista_l.itemAt(i).widget() for i in range(c.lista_l.count())]
-        assert [i.texto for i in itens] == ['Casa', 'Vizinho', 'Café'], [i.texto for i in itens]
-        clicar(itens[2])                                                        # aberta: sem senha
+        assert [i.texto for i in itens(c)] == ['Casa', 'Vizinho', 'Café'], [i.texto for i in itens(c)]
+        clicar(itens(c)[2])                                                       # aberta: sem senha
         assert f.log[-1] == ('conectar', 'Café', None), f.log
         cen.QInputDialog.getText = staticmethod(lambda *a, **k: ('segredo', True))
-        itens = [c.lista_l.itemAt(i).widget() for i in range(c.lista_l.count())]
-        clicar([i for i in itens if i.texto == 'Vizinho'][0])                   # segura e nova: pede a senha
+        clicar([i for i in itens(c) if i.texto == 'Vizinho'][0])                 # segura e nova: pede a senha
         assert f.log[-1] == ('conectar', 'Vizinho', 'segredo'), f.log
         QTest.keyClick(c, Qt.Key_Escape)
         assert c.pagina == 'principal' and c.principal.isVisible(), 'Esc não voltou'
+        c.esconder()
+
+    @caso
+    def botao_direito_abre_detalhes():
+        c, f = nova()
+        clicar(c.wifi, circulo(c.wifi), Qt.RightButton)
+        assert c.pagina == 'wifi' and not f.log, (c.pagina, f.log)
+        c.voltar()
+        clicar(c.blocos['espelhamento'], None, Qt.RightButton)
+        assert c.pagina == 'espelhamento', c.pagina
         c.esconder()
 
     @caso
@@ -168,12 +228,26 @@ def main():
         c, f = nova()
         c.bt.detalhes.emit()
         assert c.pagina == 'bt' and c.det_titulo.text() == 'Bluetooth'
-        item = c.lista_l.itemAt(0).widget()
+        item = itens(c)[0]
         assert item.texto == 'Fone'
         clicar(item)
         assert f.log[-1] == ('btcon', 'AA', True), f.log
         c.det_ajustes.mouseReleaseEvent(None)
         assert f.log[-1] == ('abrir', ['systemsettings', 'kcm_bluetooth']) and not c.isVisible(), f.log
+
+    @caso
+    def foco_com_duracao():
+        c, f = nova()
+        foco = c.blocos['foco']
+        clicar(foco, QPoint(foco.width() - 20, foco.height() // 2))         # no nome: abre os modos
+        assert c.pagina == 'foco' and c.det_titulo.text() == 'Foco'
+        nomes = [i.texto for i in itens(c)]
+        assert nomes == ['Não Perturbe', 'Por 1 hora', 'Até esta noite', 'Até amanhã de manhã'], nomes
+        clicar(itens(c)[1])
+        assert f.log[-1] == ('np', True, 3600), f.log
+        assert 0 < c._ate(21) <= 86400 and 0 < c._ate(7) <= 86400
+        c.det_ajustes.mouseReleaseEvent(None)
+        assert f.log[-1] == ('abrir', ['systemsettings', 'kcm_notifications']), f.log
 
     @caso
     def brilho_arrastando():
@@ -185,6 +259,20 @@ def main():
         assert 45 <= b.valor <= 55, b.valor
         assert esperar(lambda: f.log and f.log[-1][0] == 'brilho', 1), f.log
         assert 45 <= f.log[-1][1] <= 55 and sum(1 for x in f.log if x[0] == 'brilho') == 1, f.log
+        c.esconder()
+
+    @caso
+    def tela_detalhe_brilho_escuro_night_shift():
+        c, f = nova()
+        c.blocos['tela'].seta.clicado.emit()
+        assert c.pagina == 'tela' and c.det_barra is not None and c.det_barra.valor == 70
+        nomes = [i.texto for i in itens(c)]
+        assert nomes[:2] == ['Modo Escuro', 'Night Shift'] and 'Tela Interna' in nomes, nomes
+        clicar(itens(c)[0])
+        clicar(itens(c)[1])
+        assert ('escuro', True) in f.log and ('ns', True) in f.log, f.log
+        c.det_barra.mudou.emit(30)
+        assert esperar(lambda: ('brilho', 30) in f.log, 1) and c.tela.valor == 30, f.log
         c.esconder()
 
     @caso
@@ -201,35 +289,227 @@ def main():
         c.esconder()
 
     @caso
+    def som_detalhe_troca_a_saida():
+        c, f = nova()
+        c.blocos['som'].seta.clicado.emit()
+        assert c.pagina == 'som' and c.det_secao.text() == 'Saída'
+        it = itens(c)
+        assert [(i.texto, i.marcado) for i in it] == [('Alto-falantes Internos', True), ('Fone USB', False)]
+        clicar(it[1])
+        assert f.log[-1] == ('saida', '70'), f.log
+        assert esperar(lambda: [i.marcado for i in itens(c)] == [False, True], 2)
+        c.det_barra.mudou.emit(25)
+        assert esperar(lambda: ('volume', 25) in f.log, 1) and c.som.valor == 25, f.log
+        c.esconder()
+
+    @caso
+    def espelhamento_de_tela():
+        c, f = nova()
+        c.abrir_pagina('espelhamento')
+        assert not itens(c) and 'Nenhuma tela' in c.det_sub.text(), c.det_sub.text()
+        c.voltar()
+        f.ext = [{'id': 'HDMI-1', 'interna': False, 'ativa': True, 'espelhada': False}]
+        c.abrir_pagina('espelhamento')
+        clicar(itens(c)[0])
+        assert f.log[-1] == ('espelhar', 'HDMI-1', True), f.log
+        c.voltar()
+        assert c.blocos['espelhamento'].ligado
+        c.esconder()
+
+    @caso
     def teclado_e_tela_somem_sem_controle():
         f = Falso()
         f.tk = None
         f.br = None
-        c = cen.Central(f)
-        c.mostrar()
-        assert not c.mod_tecl.isVisible() and not c.mod_tela.isVisible() and c.mod_som.isVisible()
+        c, f = nova(f)
+        assert not c.blocos['teclado'].isVisible() and not c.blocos['tela'].isVisible()
+        assert c.blocos['som'].isVisible()
+        pos, _ = cen.encaixar(c._visiveis())
+        assert pos['som'] == (0, 3, 4, 1), pos          # sem buraco onde estaria a Tela
         c.esconder()
 
     @caso
     def em_reproducao_controla_o_player():
         c, f = nova()
-        clicar(c.b_play)
-        clicar(c.b_prox)
-        clicar(c.b_ant)
+        m = c.blocos['midia']
+        clicar(m.b_play)
+        clicar(m.b_prox)
+        clicar(m.b_ant)
         assert [x[2] for x in f.log if x[0] == 'midia'] == ['PlayPause', 'Next', 'Previous'], f.log
+        clicar(m, QPoint(20, 20))                       # na capa: a reprodução grande
+        assert c.pagina == 'midia' and c.det_mtit.text() == 'Música boa' and c.det_pos.valor == 25, c.pagina
+        c.det_pos.mudou.emit(50)
+        assert f.log[-1] == ('midia', f.midia['id'], 'SetPosition', '/t/1', 100_000_000), f.log
+        c.voltar()
         f.midia = None
         c.atualizar_midia()
-        assert c.titulo.text() == 'Não Reproduzindo' and not c.b_play.isEnabled()
+        assert m.titulo.text() == 'Não Reproduzindo' and not m.b_play.isEnabled()
         c.esconder()
 
     @caso
-    def atalhos_abrem_apps_e_fecham_o_painel():
+    def editar_controles_acrescenta_tira_e_redimensiona():
         c, f = nova()
-        clicar(c.atalhos['captura'])
-        assert f.log[-1] == ('abrir', ['macbook-captura', '--barra']) and not c.isVisible(), f.log
+        clicar(c.b_editar)
+        assert c.editando and c.galeria.isVisible() and c.width() == cen.LARGURA + cen.GALERIA
+        assert all(b.capa is not None and b.capa.isVisible() for b in c.blocos.values() if b.isVisible())
+        gal = {w.ident: w for w in c.gal_itens}
+        assert 'conectividade' in gal and gal['conectividade'].presente() and not gal['calculadora'].presente()
+        assert 'bateria' not in gal and 'pouca_energia' not in gal     # sem bateria nem perfil de energia
+        clicar(gal['calculadora'])
+        assert ('calculadora', 'p') in c.controles and 'calculadora' in c.blocos
+        capa = c.blocos['palco'].capa                  # o − tira
+        clicar(capa, QPoint(8, 8))
+        assert 'palco' not in c.blocos and 'palco' not in [x[0] for x in c.controles]
+        capa = c.blocos['foco'].capa                   # o canto muda o tamanho
+        clicar(capa, QPoint(capa.width() - 6, capa.height() - 6))
+        assert dict(c.controles)['foco'] == 'p' and c.blocos['foco'].width() == cen.CEL
+        c.mover_controle('calculadora', 'conectividade')
+        assert c.controles[0] == ('calculadora', 'p'), c.controles
+        c.soltar_controle('+escuro', 'som')
+        ids = [x[0] for x in c.controles]
+        assert ids.index('escuro') == ids.index('som') - 1, ids
+        clicar(c.b_concluido)
+        assert not c.editando and not c.galeria.isVisible() and c.width() == cen.LARGURA
+        salvo = json.load(open(os.environ['MACBOOK_CENTRAL_CONFIG']))['controles']
+        assert salvo[0] == ['calculadora', 'p'] and ['foco', 'p'] in salvo and not any(x[0] == 'palco' for x in salvo)
+        c2 = cen.Central(f)                             # lido de novo na próxima vez
+        assert c2.controles == [tuple(x) for x in salvo], c2.controles
+        clicar(c2.blocos['calculadora'])
+        assert f.log[-1] == ('abrir', ['macbook-calculadora']), f.log
+        c.editar(True)
+        c.restaurar_padrao()
+        assert c.controles == cen.PADRAO
+        QTest.keyClick(c, Qt.Key_Escape)                # Esc sai da edição e grava
+        assert not c.editando and c.isVisible()
+        c.esconder()
+
+    @caso
+    def configuracao_estragada_volta_ao_padrao():
+        open(os.environ['MACBOOK_CENTRAL_CONFIG'], 'w').write('{"controles": [["xyz", "p"], ["tela", "g"], "lixo"')
+        assert cen.ler_layout() == cen.PADRAO
+        open(os.environ['MACBOOK_CENTRAL_CONFIG'], 'w').write('{"controles": [["xyz", "p"], ["tela", "g"], ["som", "l"]]}')
+        assert cen.ler_layout() == [('som', 'l')]
+
+    @caso
+    def controles_opcionais_da_galeria():
+        c, f = nova()
+        c.editar(True)
+        for i in ('acessibilidade', 'gravacao', 'captura', 'aviao', 'acordado', 'nightshift'):
+            c.adicionar_controle(i)
+        c.editar(False)
+        clicar(c.blocos['acordado'])
+        assert f.log[-1] == ('acordado', True), f.log
+        clicar(c.blocos['nightshift'])
+        assert f.log[-1] == ('ns', True), f.log
+        clicar(c.blocos['aviao'])
+        assert ('wifi', False) in f.log and ('bt', False) in f.log, f.log
+        assert esperar(lambda: c.blocos['aviao'].ligado, 2)
+        c.blocos['acessibilidade'].mouseReleaseEvent(
+            QMouseEvent(QEvent.MouseButtonRelease, QPointF(10, 10), Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
+        assert c.pagina == 'acessibilidade'
+        nomes = [i.texto for i in itens(c)]
+        assert nomes == ['Zoom', 'Tamanho Real', 'Inverter Cores', 'Reduzir Transparência'], nomes
+        clicar(itens(c)[0])
+        assert f.log[-1] == ('zoom', True), f.log
+        c.voltar()
+        c.esconder()
         c.mostrar()
-        clicar(c.atalhos['ajustes'])
-        assert f.log[-1] == ('abrir', ['systemsettings']), f.log
+        clicar(c.blocos['gravacao'])
+        assert f.log[-1] == ('abrir', ['macbook-captura', '--barra']) and not c.isVisible(), f.log
+
+    @caso
+    def bateria_so_com_bateria():
+        c, f = nova()
+        c.editar(True)
+        assert 'bateria' not in [w.ident for w in c.gal_itens]
+        c.editar(False)
+        f.bat = (64, True)
+        c.editar(True)
+        c.adicionar_controle('bateria')
+        c.editar(False)
+        b = c.blocos['bateria']
+        assert b.isVisible() and b.sub == '64% · Carregando', b.sub
+        clicar(b, QPoint(b.width() - 20, b.height() // 2))
+        assert c.pagina == 'bateria' and '64%' in c.det_sub.text()
+        c.esconder()
+
+    @caso
+    def privacidade_camera_e_microfone():
+        f = Falso()
+        f.priv = {'camera': ['photobooth'], 'microfone': ['Chrome']}
+        c, f = nova(f)
+        assert c.aviso.isVisible() and 'Câmera em uso: photobooth' in c.aviso.text() and 'Microfone' in c.aviso.text()
+        c.esconder()
+        texto = """PipeWire 'pipewire-0'
+Audio
+ ├─ Devices:
+ │      52. Built-in Audio                      [alsa]
+ ├─ Sinks:
+ │  *   33. Built-in Audio Estéreo analógico  [vol: 1.00]
+ │      71. Fone USB                          [vol: 0.50]
+ ├─ Sources:
+ │  *   45. Built-in Audio Estéreo analógico  [vol: 1.00]
+ └─ Streams:
+        80. Google Chrome
+             81. input_FL        < Built-in Audio:capture_FL
+        90. Firefox
+             91. output_FL       > Built-in Audio:playback_FL
+
+Video
+ ├─ Devices:
+ │      56. FaceTime HD Camera
+"""
+        s = cen.saidas_do_wpctl(texto)
+        assert s == [{'id': '33', 'nome': 'Built-in Audio Estéreo analógico', 'padrao': True},
+                     {'id': '71', 'nome': 'Fone USB', 'padrao': False}], s
+        assert cen.streams_de_entrada(texto) == ['Google Chrome'], cen.streams_de_entrada(texto)
+        e = cen.estado_privacidade()
+        assert set(e) == {'camera', 'microfone'}
+
+    @caso
+    def abre_na_hora_e_atualiza_depois():
+        c, f = nova()
+        c.esconder()
+        f.br = 20
+        del os.environ['MACBOOK_CENTRAL_SINCRONO']
+        try:
+            c.mostrar()
+            assert c.isVisible() and c.tela.valor == 70, c.tela.valor          # o último estado, na hora
+            assert esperar(lambda: c.tela.valor == 20, 3), c.tela.valor        # e o novo logo depois
+        finally:
+            os.environ['MACBOOK_CENTRAL_SINCRONO'] = '1'
+        c.esconder()
+
+    @caso
+    def vigia_grava_privacidade_para_a_barra():
+        os.environ['XDG_RUNTIME_DIR'] = TMP
+        c, f = nova()
+        orig_mic, orig_sai = cen.microfone_ativo, cen._sai
+        try:
+            cen.microfone_ativo = lambda: None
+            v = cen.Vigia(c)
+            c.vigia = v
+            arq = cen.arquivo_privacidade()
+            assert open(arq).read() == 'camera=0\nmicrofone=0\n' or 'camera=1' in open(arq).read(), open(arq).read()
+            cen.microfone_ativo = lambda: '/proc/asound/card0/pcm0c/sub0/status'
+            cen._sai = lambda *a, **k: (0, ' └─ Streams:\n        80. Gravador\n             81. input_FL  < Built-in Audio:capture_FL\n'
+                                             '        82. Plasma PA\n             83. input_FL  < Built-in Audio:capture_FL\n')
+            v.ver_microfone()
+            assert 'microfone=1' in open(arq).read() and v.estado['microfone'] == ['Gravador'], v.estado
+            assert 'Microfone em uso: Gravador' in c.aviso.text(), c.aviso.text()
+            cen.microfone_ativo = lambda: None
+            v.ver_microfone()
+            assert 'microfone=0' in open(arq).read() and not c.aviso.isVisible()
+            # só o medidor de volume do Plasma com o microfone aberto: nada de ponto laranja
+            cen.microfone_ativo = lambda: '/proc/asound/card0/pcm0c/sub0/status'
+            cen._sai = lambda *a, **k: (0, ' └─ Streams:\n        82. Plasma PA\n             83. input_FL  < Built-in Audio:capture_FL\n')
+            v.mic_ativo = None
+            v.ver_microfone()
+            assert 'microfone=0' in open(arq).read() and v.estado['microfone'] == [], v.estado
+            v.t.stop()
+        finally:
+            cen.microfone_ativo, cen._sai = orig_mic, orig_sai
+        c.esconder()
 
     @caso
     def alternar_e_esc():
@@ -249,17 +529,27 @@ def main():
     def bluetooth_ausente_fica_cinza():
         f = Falso()
         f.b = None
-        c = cen.Central(f)
-        c.mostrar()
+        c, f = nova(f)
         assert c.bt.desativado and c.bt.sub == 'Indisponível'
         clicar(c.bt, circulo(c.bt))
         assert not any(x[0] == 'bt' for x in f.log), f.log
         c.esconder()
 
     @caso
+    def tema_claro_e_escuro_desenham():
+        c, f = nova()
+        for escuro in (False, True):
+            cen.tema_escuro = lambda e=escuro: e
+            c.ler_estado()
+            img = c.grab().toImage()
+            assert not img.isNull() and img.width() == cen.LARGURA
+
+    @caso
     def sistema_real_le_sem_erro():
         s = cen.Sistema()
-        for m in ('wifi', 'bt', 'nao_perturbe', 'acordado', 'escuro', 'brilho', 'teclado', 'volume', 'tocando'):
+        for m in ('wifi', 'bt', 'nao_perturbe', 'acordado', 'escuro', 'brilho', 'teclado', 'volume', 'tocando',
+                  'saidas', 'telas', 'bateria', 'pouca_energia', 'gravando', 'transparencia_reduzida',
+                  'cores_invertidas', 'privacidade'):
             getattr(s, m)()          # sem mudar nada: só leitura, e sem exceção mesmo sem os programas
 
     so = os.environ.get('SO', '')
