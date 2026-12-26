@@ -427,7 +427,7 @@ class Sistema:
     def privacidade(self):
         return estado_privacidade()
 
-    # Compartilhar (AirDrop na marca apple): o Tossbox. None = não instalado; True = recebendo (núcleo aberto)
+    # Compartilhar: o Tossbox (o nome vem da marca). None = não instalado; True = recebendo (núcleo aberto)
     def compartilhar(self):
         if not shutil.which('macbook-compartilhar') or not shutil.which('tossbox'):
             return None
@@ -674,7 +674,7 @@ def simbolo(nome, cor, tam):
         cam.moveTo(7, 7.5); cam.lineTo(16.5, 16); cam.lineTo(12, 20.5); cam.lineTo(12, 3.5)
         cam.lineTo(16.5, 8); cam.lineTo(7, 16.5)
         p.drawPath(cam)
-    elif nome == 'airdrop':               # ondas abertas embaixo e o ponto (AirDrop/Compartilhar)
+    elif nome == 'tossbox':               # ondas abertas embaixo e o ponto (Tossbox)
         p.setPen(QPen(cor, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         for r in (4.2, 7.4, 10.6):
             p.drawArc(QRectF(12 - r, 12.5 - r, 2 * r, 2 * r), -60 * 16, 300 * 16)
@@ -1287,8 +1287,8 @@ class CapaEdicao(QWidget):
 
 
 class BlocoConectividade(Bloco):
-    """Wi-Fi, Bluetooth e, com o Tossbox instalado, o AirDrop/Compartilhar, um embaixo do outro (como no Mac).
-    O AirDrop/Compartilhar abre o Tossbox (no círculo ou no nome); "Ligado" = o núcleo está recebendo."""
+    """Wi-Fi, Bluetooth e, com o Tossbox instalado, o Tossbox (nome da marca), um embaixo do outro (como no Mac).
+    A linha do Tossbox abre o app (no círculo ou no nome); "Ligado" = o núcleo está recebendo."""
 
     def __init__(self, central, ident, tamanho):
         super().__init__(central, ident, tamanho)
@@ -1297,7 +1297,7 @@ class BlocoConectividade(Bloco):
         v.setSpacing(2)
         self.wifi = Interruptor('wifi', 'Wi-Fi', 'wifi')
         self.bt = Interruptor('bt', 'Bluetooth', 'bt')
-        self.comp = Interruptor('compartilhar', nome_marca('compartilhar', 'Compartilhar'), 'airdrop')
+        self.comp = Interruptor('compartilhar', nome_marca('compartilhar', 'Tossbox'), 'tossbox')
         v.addStretch(1)
         v.addWidget(self.wifi)
         v.addStretch(1)
@@ -1665,8 +1665,8 @@ CATALOGO = {
                 'acao': lambda c: c.lancar(['macbook-captura', '--barra'])},
     'calculadora': {'nome': lambda: 'Calculadora', 'tamanhos': ['p', 'm'], 'secao': 'Apps', 'icone': 'calc-s',
                     'acao': lambda c: c.lancar(['macbook-calculadora'])},
-    'compartilhar': {'nome': lambda: nome_marca('compartilhar', 'Compartilhar'), 'tamanhos': ['p', 'm'], 'secao': 'Rede',
-                     'icone': 'airdrop', 'disponivel': lambda s: getattr(s, 'compartilhar', lambda: None)() is not None,
+    'compartilhar': {'nome': lambda: nome_marca('compartilhar', 'Tossbox'), 'tamanhos': ['p', 'm'], 'secao': 'Rede',
+                     'icone': 'tossbox', 'disponivel': lambda s: getattr(s, 'compartilhar', lambda: None)() is not None,
                      'estado': lambda s: (bool(s.compartilhar()), 'Ligado' if s.compartilhar() else 'Desligado'),
                      'acao': lambda c: c.lancar(['macbook-compartilhar'])},
     'aviao': {'nome': lambda: 'Modo Avião', 'tamanhos': ['p', 'm'], 'secao': 'Rede', 'icone': 'aviao',

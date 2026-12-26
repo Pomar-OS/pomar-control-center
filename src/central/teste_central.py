@@ -189,17 +189,17 @@ def main():
         c.esconder()
 
     @caso
-    def compartilhar_airdrop_na_conectividade_e_controle_proprio():
+    def compartilhar_tossbox_na_conectividade_e_controle_proprio():
         c, f = nova()
         con = c.blocos['conectividade']
-        assert not con.comp.isVisibleTo(con), 'sem o Tossbox, o AirDrop/Compartilhar aparece'
+        assert not con.comp.isVisibleTo(con), 'sem o Tossbox instalado, a linha do Tossbox aparece'
         assert not c.blocos.get('compartilhar') and not c._disponivel_catalogo('compartilhar')
         c.esconder()
         f = Falso()
         f.cp = False
         c, f = nova(f)
         con = c.blocos['conectividade']
-        nome = cen.nome_marca('compartilhar', 'Compartilhar')
+        nome = cen.nome_marca('compartilhar', 'Tossbox')
         assert con.comp.isVisibleTo(con) and con.comp.nome == nome and con.comp.sub == 'Desligado', con.comp.sub
         assert con.comp.geometry().bottom() <= con.height() - 4, (con.comp.geometry(), con.height())
         clicar(con.comp, circulo(con.comp))
