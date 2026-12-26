@@ -49,6 +49,7 @@ class Falso:
                       {'ssid': 'Vizinho', 'sinal': 60, 'segura': True, 'ativa': False},
                       {'ssid': 'Café', 'sinal': 40, 'segura': False, 'ativa': False}]
         self.guardadas = {'Casa'}
+        self.cp = None              # Compartilhar (Tossbox): None = não instalado
         self.disp = [{'mac': 'AA', 'nome': 'Fone', 'conectado': False}]
         self.sinks = [{'id': '33', 'nome': 'Alto-falantes Internos', 'padrao': True},
                       {'id': '70', 'nome': 'Fone USB', 'padrao': False}]
@@ -102,6 +103,7 @@ class Falso:
     def tocando(self): return self.midia
     def controlar(self, p, m, *a): self.log.append(('midia', p, m) + a)
     def abrir(self, a): self.log.append(('abrir', a))
+    def compartilhar(self): return self.cp
 
 
 def main():
@@ -184,6 +186,40 @@ def main():
         assert c.tela.valor == 70 and c.som.valor == 40 and c.tecl.valor == 0
         m = c.blocos['midia']
         assert m.titulo.text() == 'Música boa' and m.artista.text() == 'Banda' and m.b_play.icone_nome == 'pausa'
+        c.esconder()
+
+    @caso
+    def compartilhar_airdrop_na_conectividade_e_controle_proprio():
+        c, f = nova()
+        con = c.blocos['conectividade']
+        assert not con.comp.isVisibleTo(con), 'sem o Tossbox, o AirDrop/Compartilhar aparece'
+        assert not c.blocos.get('compartilhar') and not c._disponivel_catalogo('compartilhar')
+        c.esconder()
+        f = Falso()
+        f.cp = False
+        c, f = nova(f)
+        con = c.blocos['conectividade']
+        nome = cen.nome_marca('compartilhar', 'Compartilhar')
+        assert con.comp.isVisibleTo(con) and con.comp.nome == nome and con.comp.sub == 'Desligado', con.comp.sub
+        assert con.comp.geometry().bottom() <= con.height() - 4, (con.comp.geometry(), con.height())
+        clicar(con.comp, circulo(con.comp))
+        assert ('abrir', ['macbook-compartilhar']) in f.log, f.log
+        f.log.clear()
+        c.mostrar()
+        esperar(lambda: c.isVisible())
+        clicar(con.comp, QPoint(con.comp.width() - 10, con.comp.height() // 2))
+        assert ('abrir', ['macbook-compartilhar']) in f.log, f.log
+        # o controle avulso (Editar Controles ▸ Rede)
+        assert c._disponivel_catalogo('compartilhar') and cen.CATALOGO['compartilhar']['secao'] == 'Rede'
+        c.adicionar_controle('compartilhar')
+        f.cp = True
+        c.ler_estado()
+        b = c.blocos['compartilhar']
+        assert b.visivel and b.ligado and b.sub == 'Ligado' and b.nome() == nome, (b.ligado, b.sub)
+        f.log.clear()
+        clicar(b, b.ret_circulo().center().toPoint())
+        assert ('abrir', ['macbook-compartilhar']) in f.log, f.log
+        c.remover_controle('compartilhar')
         c.esconder()
 
     @caso

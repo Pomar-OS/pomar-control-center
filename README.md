@@ -14,6 +14,7 @@ Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jei
 - “Editar Controles”: acrescentar, tirar, mudar o tamanho e arrastar para reordenar; a escolha fica
 - Clicar no círculo liga e desliga; clicar no nome abre os detalhes: redes, aparelhos Bluetooth, modos de Foco com duração, Tela (brilho, Modo Escuro, Night Shift), Som (volume e saída), Em Reprodução, Acessibilidade e Bateria
 - Som: as saídas com os mesmos nomes dos Ajustes ▸ Som
+- Conectividade com Wi-Fi, Bluetooth e [Compartilhar](compartilhar.md) (o Tossbox), um embaixo do outro, como no Mac
 - Indicadores de privacidade: ponto verde quando a câmera está em uso e laranja para o microfone, com o nome do app
 - Em Reprodução: controla qualquer player (MPRIS)
 - Abre na hora: fica residente; símbolos desenhados no próprio app

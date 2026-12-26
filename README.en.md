@@ -14,6 +14,7 @@ Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the M
 - “Edit Controls”: add, remove, resize and drag to reorder; your layout is kept
 - Click the circle to toggle; click the name for details: networks, Bluetooth devices, Focus modes with a duration, Display (brightness, Dark Mode, Night Shift), Sound (volume and output), Now Playing, Accessibility and Battery
 - Sound: outputs with the same names as in Settings ▸ Sound
+- Connectivity with Wi-Fi, Bluetooth and [Compartilhar](compartilhar.en.md) (Share, i.e. Tossbox), stacked as on the Mac
 - Privacy indicators: a green dot while the camera is in use and an orange one for the microphone, naming the app
 - Now Playing: controls any player (MPRIS)
 - Opens instantly because it stays resident; the symbols are drawn by the app itself

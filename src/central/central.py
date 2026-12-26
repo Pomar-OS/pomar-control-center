@@ -27,6 +27,7 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -426,13 +427,28 @@ class Sistema:
     def privacidade(self):
         return estado_privacidade()
 
+    # Compartilhar (AirDrop na marca apple): o Tossbox. None = não instalado; True = recebendo (núcleo aberto)
+    def compartilhar(self):
+        if not shutil.which('macbook-compartilhar') or not shutil.which('tossbox'):
+            return None
+        x = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.3)
+        try:
+            s.connect(os.path.join(os.environ.get('TOSSBOX_RUNTIME_DIR') or os.path.join(x, 'tossbox'), 'control.sock'))
+            return True
+        except OSError:
+            return False
+        finally:
+            s.close()
+
     def abrir(self, args):
         QProcess.startDetached(args[0], args[1:])
 
 
 # o que o painel lê ao abrir: em paralelo (cada leitura é um processo; em série passava de 1 s no MacBook)
 LEITURAS = ('wifi', 'bt', 'nao_perturbe', 'acordado', 'palco', 'escuro', 'night_shift', 'brilho', 'teclado',
-            'volume', 'tocando', 'telas', 'bateria', 'pouca_energia', 'gravando')
+            'volume', 'tocando', 'telas', 'bateria', 'pouca_energia', 'gravando', 'compartilhar')
 
 
 def ler_tudo(sis, nomes=LEITURAS):
@@ -658,6 +674,12 @@ def simbolo(nome, cor, tam):
         cam.moveTo(7, 7.5); cam.lineTo(16.5, 16); cam.lineTo(12, 20.5); cam.lineTo(12, 3.5)
         cam.lineTo(16.5, 8); cam.lineTo(7, 16.5)
         p.drawPath(cam)
+    elif nome == 'airdrop':               # ondas abertas embaixo e o ponto (AirDrop/Compartilhar)
+        p.setPen(QPen(cor, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for r in (4.2, 7.4, 10.6):
+            p.drawArc(QRectF(12 - r, 12.5 - r, 2 * r, 2 * r), -60 * 16, 300 * 16)
+        cheio()
+        p.drawEllipse(QPointF(12, 12.5), 1.9, 1.9)
     elif nome == 'aviao':
         cheio()
         cam = QPainterPath()
@@ -1265,20 +1287,26 @@ class CapaEdicao(QWidget):
 
 
 class BlocoConectividade(Bloco):
-    """Wi-Fi e Bluetooth, um embaixo do outro (o AirDrop do Mac não existe aqui: fica de fora)."""
+    """Wi-Fi, Bluetooth e, com o Tossbox instalado, o AirDrop/Compartilhar, um embaixo do outro (como no Mac).
+    O AirDrop/Compartilhar abre o Tossbox (no círculo ou no nome); "Ligado" = o núcleo está recebendo."""
 
     def __init__(self, central, ident, tamanho):
         super().__init__(central, ident, tamanho)
         v = QVBoxLayout(self)
-        v.setContentsMargins(14, 14, 10, 14)
-        v.setSpacing(10)
+        v.setContentsMargins(14, 8, 10, 8)
+        v.setSpacing(2)
         self.wifi = Interruptor('wifi', 'Wi-Fi', 'wifi')
         self.bt = Interruptor('bt', 'Bluetooth', 'bt')
+        self.comp = Interruptor('compartilhar', nome_marca('compartilhar', 'Compartilhar'), 'airdrop')
         v.addStretch(1)
         v.addWidget(self.wifi)
         v.addStretch(1)
         v.addWidget(self.bt)
         v.addStretch(1)
+        v.addWidget(self.comp)
+        v.addStretch(1)
+        self.comp.alternado.connect(lambda _: central.lancar(['macbook-compartilhar']))
+        self.comp.detalhes.connect(lambda: central.lancar(['macbook-compartilhar']))
         self.wifi.alternado.connect(lambda x: central._fazer(central.sis.set_wifi, x))
         self.wifi.detalhes.connect(lambda: central.abrir_pagina('wifi'))
         self.bt.alternado.connect(lambda x: central._fazer(central.sis.set_bt, x))
@@ -1293,7 +1321,11 @@ class BlocoConectividade(Bloco):
         self.bt.desativado = bt is None
         self.bt.ligado = bool(bt)
         self.bt.sub = 'Indisponível' if bt is None else (quem or ('Ligado' if bt else 'Desligado'))
-        self.estado = (ligado, bt)
+        cp = getattr(s, 'compartilhar', lambda: None)()
+        self.comp.setVisible(cp is not None)
+        self.comp.ligado = bool(cp)
+        self.comp.sub = 'Ligado' if cp else 'Desligado'
+        self.estado = (ligado, bt, cp)
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -1633,6 +1665,10 @@ CATALOGO = {
                 'acao': lambda c: c.lancar(['macbook-captura', '--barra'])},
     'calculadora': {'nome': lambda: 'Calculadora', 'tamanhos': ['p', 'm'], 'secao': 'Apps', 'icone': 'calc-s',
                     'acao': lambda c: c.lancar(['macbook-calculadora'])},
+    'compartilhar': {'nome': lambda: nome_marca('compartilhar', 'Compartilhar'), 'tamanhos': ['p', 'm'], 'secao': 'Rede',
+                     'icone': 'airdrop', 'disponivel': lambda s: getattr(s, 'compartilhar', lambda: None)() is not None,
+                     'estado': lambda s: (bool(s.compartilhar()), 'Ligado' if s.compartilhar() else 'Desligado'),
+                     'acao': lambda c: c.lancar(['macbook-compartilhar'])},
     'aviao': {'nome': lambda: 'Modo Avião', 'tamanhos': ['p', 'm'], 'secao': 'Rede', 'icone': 'aviao',
               'cor': LARANJA, 'estado': lambda s: not s.wifi()[0] and not s.bt()[0], 'acao': lambda c: c.mudar_aviao(not c.aviao_ligado())},
     'escuro': {'nome': lambda: 'Modo Escuro', 'tamanhos': ['p', 'm'], 'secao': 'Tela', 'icone': 'escuro',
@@ -2117,7 +2153,7 @@ class Central(QWidget):
     def aviao_ligado(self):
         b = self.blocos.get('conectividade')
         if b is not None and hasattr(b, 'estado'):
-            w, bt = b.estado
+            w, bt = b.estado[:2]
         else:
             w, bt = self.sis.wifi()[0], self.sis.bt()[0]
         return not w and not bt
